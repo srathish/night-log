@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Log</title>
+<style>
+:root{--bg:#191c24;--card:#232733;--ink:#e8e6df;--faint:#8d93a3;--line:#333949;--feed:#c98a4b;--sleep:#7186c7;--diaper:#6aa87a;--radius:16px}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif;padding-bottom:60px}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+header{padding:26px 0 4px;text-align:center}
+h1{font-size:1.6rem}
+.sub{color:var(--faint);font-size:.85rem;margin-top:4px}
+.bigrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:18px 0}
+.big{padding:22px 8px;border:0;border-radius:var(--radius);font:700 1.05rem system-ui;cursor:pointer;color:#fff;text-align:center}
+.big small{display:block;font-weight:400;font-size:.72rem;opacity:.85;margin-top:4px}
+.b-feed{background:var(--feed)}.b-sleep{background:var(--sleep)}.b-diaper{background:var(--diaper)}
+.big:active{transform:scale(.98)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:12px 0}
+.card h2{font-size:1rem;margin-bottom:8px}
+.stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.stat:last-child{border-bottom:0}
+.stat b{font-variant-numeric:tabular-nums}
+.muted{color:var(--faint);font-size:.85rem}
+.entry{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.entry:last-child{border-bottom:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.d-feed{background:var(--feed)}.d-sleep{background:var(--sleep)}.d-diaper{background:var(--diaper)}
+.entry .t{color:var(--faint);font-variant-numeric:tabular-nums;min-width:74px}
+.entry .x{margin-left:auto;background:none;border:0;color:var(--faint);cursor:pointer;font-size:1rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button.ghost{background:none;border:1px solid var(--line);border-radius:9px;padding:7px 12px;font:600 .8rem system-ui;cursor:pointer;color:var(--ink)}
+.sleeping-banner{background:var(--sleep);color:#fff;border-radius:var(--radius);padding:14px;text-align:center;font-weight:700;margin:12px 0;display:none}
+.sleeping-banner button{margin-top:8px;background:#fff;color:var(--sleep);border:0;border-radius:9px;padding:8px 16px;font:700 .9rem system-ui;cursor:pointer}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:18px;max-width:340px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+dialog .opts button{padding:14px 8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;font:600 .9rem system-ui;cursor:pointer}
+#print-area{display:none}
+@media print{
+ body{background:#fff}body>*{display:none!important}
+ #print-area{display:block!important;color:#000;font:11pt/1.5 Georgia,serif}
+ #print-area h1{font-size:15pt}#print-area h2{font-size:12pt;margin:10pt 0 4pt;border-bottom:1px solid #999}
+ #print-area table{width:100%;border-collapse:collapse;font-size:9.5pt}
+ #print-area td,#print-area th{text-align:left;padding:2pt 6pt 2pt 0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Night Log 🌙</h1>
+  <div class="sub">Feeds, sleep, diapers — logged in one tap, stored on this phone only. No subscription, ever.</div>
+</header>
+
+<div class="sleeping-banner" id="sleep-banner">
+  😴 Sleeping — <span id="sleep-elapsed"></span>
+  <div><button id="btn-wake">Baby woke up</button></div>
+</div>
+
+<div class="bigrow">
+  <button class="big b-feed" id="btn-feed">🍼 Feed<small>tap when starting</small></button>
+  <button class="big b-sleep" id="btn-sleep">😴 Sleep<small>tap when down</small></button>
+  <button class="big b-diaper" id="btn-diaper">🧷 Diaper<small>tap when changed</small></button>
+</div>
+
+<div class="card">
+  <h2>Last 24 hours</h2>
+  <div class="stat"><span>🍼 Feeds</span><b id="s-feeds">0</b></div>
+  <div class="stat"><span>😴 Sleep total</span><b id="s-sleep">0h 0m</b></div>
+  <div class="stat"><span>🧷 Diapers (wet / dirty)</span><b id="s-diapers">0 / 0</b></div>
+  <div class="stat"><span>⏱ Since last feed</span><b id="s-since">—</b></div>
+</div>
+
+<div class="card">
+  <h2>Log</h2>
+  <div id="entries"></div>
+  <p class="muted" id="empty-note">Nothing yet. Tap a big button — or <button class="ghost" id="btn-demo">load a demo night</button></p>
+</div>
+
+<div class="row">
+  <button class="ghost" id="btn-print">🖨 Pediatrician summary</button>
+  <button class="ghost" id="btn-export">Export</button>
+  <button class="ghost" id="btn-import">Import</button>
+  <button class="ghost" id="btn-wipe" style="color:#c96a5a;border-color:#c96a5a">Erase</button>
+  <input type="file" id="file-import" accept=".json" hidden>
+</div>
+<p class="muted" style="text-align:center;margin-top:16px;font-size:.75rem">Open source (MIT) · local-only · a tired-parent tool, not medical advice. Feeding/output concerns → call your pediatrician.</p>
+</div>
+
+<dialog id="dlg-feed">
+  <h2 style="font-size:1rem">Feed — which kind?</h2>
+  <div class="opts">
+    <button data-sub="breast L">Breast · L</button><button data-sub="breast R">Breast · R</button>
+    <button data-sub="bottle formula">Bottle · formula</button><button data-sub="bottle expressed">Bottle · expressed</button>
+  </div>
+  <button class="ghost" id="feed-cancel">Cancel</button>
+</dialog>
+<dialog id="dlg-diaper">
+  <h2 style="font-size:1rem">Diaper — what was it?</h2>
+  <div class="opts">
+    <button data-sub="wet">Wet</button><button data-sub="dirty">Dirty</button>
+    <button data-sub="both">Both</button><button data-sub="dry">Dry (just checking)</button>
+  </div>
+  <button class="ghost" id="diaper-cancel">Cancel</button>
+</dialog>
+<div id="print-area"></div>
+
+<script>
+(function(){
+'use strict';
+var KEY='nightlog.v1';
+var state={entries:[],sleepStart:null};
+function load(){try{var r=localStorage.getItem(KEY);if(r)state=JSON.parse(r)}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function hm(ms){var m=Math.round(ms/60000);return Math.floor(m/60)+'h '+(m%60)+'m'}
+function tfmt(ts){return new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}
+function dfmt(ts){return new Date(ts).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
+
+function add(kind,sub,ts,dur){state.entries.push({kind:kind,sub:sub||'',ts:ts||Date.now(),dur:dur||0});save();render()}
+
+$('btn-feed').addEventListener('click',function(){$('dlg-feed').showModal()});
+document.querySelectorAll('#dlg-feed .opts button').forEach(function(b){b.addEventListener('click',function(){$('dlg-feed').close();add('feed',b.dataset.sub)})});
+$('feed-cancel').addEventListener('click',function(){$('dlg-feed').close()});
+
+$('btn-diaper').addEventListener('click',function(){$('dlg-diaper').showModal()});
+document.querySelectorAll('#dlg-diaper .opts button').forEach(function(b){b.addEventListener('click',function(){$('dlg-diaper').close();add('diaper',b.dataset.sub)})});
+$('diaper-cancel').addEventListener('click',function(){$('dlg-diaper').close()});
+
+$('btn-sleep').addEventListener('click',function(){
+  if(state.sleepStart){alert('Already sleeping — use the "woke up" button.');return}
+  state.sleepStart=Date.now();save();render();
+});
+$('btn-wake').addEventListener('click',function(){
+  if(!state.sleepStart)return;
+  var dur=Date.now()-state.sleepStart;
+  add('sleep','',state.sleepStart,dur);
+  state.sleepStart=null;save();render();
+});
+
+function render(){
+  var banner=$('sleep-banner');
+  if(state.sleepStart){banner.style.display='block';$('sleep-elapsed').textContent=hm(Date.now()-state.sleepStart)+' so far'}
+  else banner.style.display='none';
+
+  var dayAgo=Date.now()-24*3600000;
+  var recent=state.entries.filter(function(e){return e.ts>=dayAgo});
+  var feeds=recent.filter(function(e){return e.kind==='feed'});
+  var sleeps=recent.filter(function(e){return e.kind==='sleep'});
+  var dias=recent.filter(function(e){return e.kind==='diaper'});
+  var sleepMs=sleeps.reduce(function(a,e){return a+(e.dur||0)},0)+(state.sleepStart?Date.now()-Math.max(state.sleepStart,dayAgo):0);
+  var wet=dias.filter(function(e){return e.sub==='wet'||e.sub==='both'}).length;
+  var dirty=dias.filter(function(e){return e.sub==='dirty'||e.sub==='both'}).length;
+  $('s-feeds').textContent=feeds.length;
+  $('s-sleep').textContent=hm(sleepMs);
+  $('s-diapers').textContent=wet+' / '+dirty;
+  var lastFeed=feeds.length?feeds[feeds.length-1].ts:null;
+  $('s-since').textContent=lastFeed?hm(Date.now()-lastFeed)+' ago':'—';
+
+  var host=$('entries');
+  var list=state.entries.slice().sort(function(a,b){return b.ts-a.ts}).slice(0,60);
+  $('empty-note').style.display=state.entries.length?'none':'block';
+  host.innerHTML=list.map(function(e){
+    var label=e.kind==='feed'?'Feed'+(e.sub?' · '+e.sub:''):e.kind==='sleep'?'Sleep · '+hm(e.dur):'Diaper · '+e.sub;
+    return '<div class="entry"><span class="dot d-'+e.kind+'"></span><span class="t">'+esc(tfmt(e.ts))+'</span><span>'+esc(label)+'</span>'+
+      '<button class="x" data-ts="'+e.ts+'" title="delete">✕</button></div>';
+  }).join('');
+  host.querySelectorAll('.x').forEach(function(b){b.addEventListener('click',function(){
+    var i=state.entries.findIndex(function(e){return String(e.ts)===b.dataset.ts});
+    if(i>-1&&confirm('Delete this entry?')){state.entries.splice(i,1);save();render()}
+  })});
+}
+
+$('btn-demo').addEventListener('click',function(){
+  var n=Date.now();var H=3600000;
+  state.entries=[
+    {kind:'feed',sub:'breast L',ts:n-22*H,dur:0},{kind:'diaper',sub:'wet',ts:n-21.7*H,dur:0},
+    {kind:'sleep',sub:'',ts:n-21*H,dur:2.4*H},{kind:'feed',sub:'breast R',ts:n-18.4*H,dur:0},
+    {kind:'sleep',sub:'',ts:n-17.8*H,dur:1.9*H},{kind:'diaper',sub:'both',ts:n-15.8*H,dur:0},
+    {kind:'feed',sub:'bottle expressed',ts:n-15.5*H,dur:0},{kind:'sleep',sub:'',ts:n-14.6*H,dur:3.1*H},
+    {kind:'feed',sub:'breast L',ts:n-11.2*H,dur:0},{kind:'diaper',sub:'wet',ts:n-11*H,dur:0},
+    {kind:'sleep',sub:'',ts:n-10.4*H,dur:2.2*H},{kind:'feed',sub:'breast R',ts:n-7.9*H,dur:0},
+    {kind:'sleep',sub:'',ts:n-7.2*H,dur:2.8*H},{kind:'diaper',sub:'dirty',ts:n-4.2*H,dur:0},
+    {kind:'feed',sub:'bottle formula',ts:n-3.9*H,dur:0},{kind:'sleep',sub:'',ts:n-3.2*H,dur:1.6*H},
+    {kind:'feed',sub:'breast L',ts:n-1.2*H,dur:0},{kind:'diaper',sub:'wet',ts:n-1*H,dur:0}
+  ];
+  state.sleepStart=null;save();render();
+});
+
+$('btn-print').addEventListener('click',function(){
+  var days={};
+  state.entries.forEach(function(e){
+    var d=dfmt(e.ts);days[d]=days[d]||{feeds:0,sleepMs:0,wet:0,dirty:0};
+    if(e.kind==='feed')days[d].feeds++;
+    if(e.kind==='sleep')days[d].sleepMs+=e.dur||0;
+    if(e.kind==='diaper'){if(e.sub==='wet'||e.sub==='both')days[d].wet++;if(e.sub==='dirty'||e.sub==='both')days[d].dirty++}
+  });
+  var keys=Object.keys(days);
+  $('print-area').innerHTML='<h1>Night Log — summary for the pediatrician</h1>'+
+    '<h2>Daily totals</h2><table><tr><th>Day</th><th>Feeds</th><th>Sleep</th><th>Wet</th><th>Dirty</th></tr>'+
+    keys.map(function(k){var d=days[k];return '<tr><td>'+esc(k)+'</td><td>'+d.feeds+'</td><td>'+hm(d.sleepMs)+'</td><td>'+d.wet+'</td><td>'+d.dirty+'</td></tr>'}).join('')+
+    '</table><h2>Recent log</h2><table>'+
+    state.entries.slice().sort(function(a,b){return b.ts-a.ts}).slice(0,40).map(function(e){
+      var label=e.kind==='feed'?'Feed '+e.sub:e.kind==='sleep'?'Sleep '+hm(e.dur):'Diaper '+e.sub;
+      return '<tr><td>'+esc(dfmt(e.ts))+' '+esc(tfmt(e.ts))+'</td><td>'+esc(label)+'</td></tr>'}).join('')+
+    '</table><p style="margin-top:10pt;font-size:8.5pt;color:#444">Printed from Night Log (local-only, open source) on '+new Date().toLocaleDateString()+'. Parent-recorded data.</p>';
+  window.print();
+});
+
+$('btn-export').addEventListener('click',function(){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  a.download='night-log-backup.json';a.click();
+});
+$('btn-import').addEventListener('click',function(){$('file-import').click()});
+$('file-import').addEventListener('change',function(){
+  var f=this.files[0];if(!f)return;var r=new FileReader();
+  r.onload=function(){try{var d=JSON.parse(r.result);if(!d||!Array.isArray(d.entries))throw 0;
+    if(confirm('Replace current data?')){state=d;save();render()}}catch(e){alert('Not a valid backup.')}};
+  r.readAsText(f);
+});
+$('btn-wipe').addEventListener('click',function(){if(confirm('Erase everything?')){localStorage.removeItem(KEY);location.reload()}});
+
+load();render();
+setInterval(function(){if(state.sleepStart)render()},60000);
+})();
+</script>
+</body>
+</html>
